@@ -1,0 +1,86 @@
+package com.slace.store;
+
+import android.content.Context;
+import android.widget.Toast;
+import java.io.File;
+import java.lang.reflect.Method;
+import dalvik.system.DexClassLoader;
+
+public class SlaceSandboxLauncher {
+
+    private Context context;
+
+    public SlaceSandboxLauncher(Context context) {
+        this.context = context;
+    }
+
+    // Is function se download hui virtual APK bina real install kiye load hogi
+    public void launchAppInSandbox(SlaceVirtualApp app) {
+        try {
+            File apkFile = new File(app.getLocalFilePath());
+            
+            if (!apkFile.exists()) {
+                Toast.makeText(context, "Sandbox Error: Application file missing!", Toast.LENGTH_SHORT).show();
+                return;
+            }
+
+            // Optimized DEX directory (Jahan compiled code compile hokar cache hoga)
+            File dexOptDir = context.getDir("dex_cache", Context.MODE_PRIVATE);
+
+            // DexClassLoader Framework Initialization
+            DexClassLoader classLoader = new DexClassLoader(
+                    apkFile.getAbsolutePath(),          // Path to local downloaded APK
+                    dexOptDir.getAbsolutePath(),         // Optimized DEX output directory
+                    null,                               // Native library path
+                    context.getClassLoader()            // Parent ClassLoader
+            );
+
+            // Reflection ke through App ki main activity ya class load karna
+            // Note: Dynamic coding me target app ke package aur main class ka sahi hona zaroori hai
+            String targetClassName = app.getPackageName() + ".MainSandboxClass"; 
+            Class<?> loadedClass = classLoader.loadClass(targetClassName);
+
+            // Class ka instance (Object) ready karna
+            Object appInstance = loadedClass.newInstance();
+
+            // Custom Debugger Interface ke logic ko trigger karna (e.g., onCreate ya start module)
+            try {
+                Method startMethod = loadedClass.getMethod("onSandboxStart", Context.class);
+                startMethod.invoke(appInstance, context);
+                
+                // Live debugger feedback log simulation
+                sendDebuggerLog("SUCCESS", "Successfully hooked into " + app.getAppName());
+            } catch (NoSuchMethodException e) {
+                // Agar standard custom method nahi mila, toh alternate dynamic initialization try karega
+                Method mainMethod = loadedClass.getMethod("main", String[].class);
+                String[] params = null;
+                mainMethod.invoke(null, (Object) params);
+                
+                sendDebuggerLog("WARN", "Standard sandbox hook missing. Executed generic main instead.");
+            }
+
+        } catch (Exception e) {
+            e.printStackTrace();
+            sendDebuggerLog("CRITICAL ERROR", e.getMessage());
+            Toast.makeText(context, "Sandbox Crash: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    // Tumhare custom debugger ke liye logs pass karne ka placeholder method
+    private void sendDebuggerLog(String level, String message) {
+        // Tum is data ko direct real-time log window me push kar sakte ho
+        android.util.Log.d("SLACE_DEBUGGER [" + level + "]", message);
+    }
+}
+// Grid Adapter ke andar is launcher instance ko call karein
+final SlaceSandboxLauncher sandboxLauncher = new SlaceSandboxLauncher(context);
+
+convertView.setOnClickListener(new View.OnClickListener() {
+    @Override
+    public void onClick(View v) {
+        Toast.makeText(context, "Opening isolated sandbox environment...", Toast.LENGTH_SHORT).show();
+        
+        // Execute dynamic dex loader engine
+        sandboxLauncher.launchAppInSandbox(currentApp);
+    }
+});
